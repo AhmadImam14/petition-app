@@ -1,4 +1,4 @@
-const API = "http://localhost:3000";
+const API = "https://petition-app-4xht.onrender.com";
 const GOAL = 50000;
 
 async function loadData() {
