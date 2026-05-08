@@ -1,82 +1,76 @@
-const API = "http://localhost:3000";
-const GOAL = 50000;
+require("dotenv").config();
 
-async function loadData() {
+const express = require("express");
+const mongoose = require("mongoose");
+const cors = require("cors");
 
-  const res = await fetch(`${API}/count`);
-  const data = await res.json();
+const app = express();
 
-  const count = data.count;
+app.use(cors());
+app.use(express.json());
 
-  document.getElementById("count").innerText =
-    count + " supporters";
+// CONNECT TO MONGODB
+mongoose.connect(process.env.MONGO_URI)
+  .then(() => console.log("MongoDB connected"))
+  .catch(err => console.log(err));
 
-  document.getElementById("floatingCount").innerText = count;
-
-  const percent = Math.min((count / GOAL) * 100, 100);
-
-  document.getElementById("progress").style.width =
-    percent + "%";
-
-  // LIVE SUPPORTER FEED
-  const list = document.getElementById("recentList");
-
-  list.innerHTML = "";
-
-  const supporters = [
-    "Madrid fan from Spain 🇪🇸",
-    "Football fan from Nigeria 🇳🇬",
-    "Supporter from France 🇫🇷",
-    "Fan from Brazil 🇧🇷",
-    "Madridista from Morocco 🇲🇦"
-  ];
-
-  supporters.forEach(name => {
-    const li = document.createElement("li");
-    li.innerText = name;
-    list.appendChild(li);
-  });
-}
-
-loadData();
-
-// FORM SUBMIT
-const form = document.getElementById("form");
-
-form.addEventListener("submit", async (e) => {
-
-  e.preventDefault();
-
-  const name = document.getElementById("name").value;
-  const email = document.getElementById("email").value;
-
-  const res = await fetch(`${API}/sign`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json"
-    },
-    body: JSON.stringify({ name, email })
-  });
-
-  const data = await res.json();
-
-  document.getElementById("message").innerText =
-    data.message || data.error;
-
-  loadData();
-
-  form.reset();
+// SCHEMA
+const signatureSchema = new mongoose.Schema({
+  name: String,
+  email: {
+    type: String,
+    unique: true
+  }
 });
 
-// SHARE LINKS
-const text = encodeURIComponent(
-  "Sign this petition to keep Mbappé at Real Madrid!"
+const Signature = mongoose.model("Signature", signatureSchema);
+
+// GET COUNT
+app.get("/count", async (req, res) => {
+  const count = await Signature.countDocuments();
+  res.json({ count });
+});
+
+// SIGN PETITION
+app.post("/sign", async (req, res) => {
+
+  const { name, email } = req.body;
+
+  if (!name || !email) {
+    return res.status(400).json({
+      error: "Missing fields"
+    });
+  }
+
+  try {
+
+    const newSign = new Signature({
+      name,
+      email
+    });
+
+    await newSign.save();
+
+    res.json({
+      message: "Signed successfully"
+    });
+
+  } catch (err) {
+
+    if (err.code === 11000) {
+      return res.status(400).json({
+        error: "You already signed!"
+      });
+    }
+
+    res.status(500).json({
+      error: "Server error"
+    });
+  }
+});
+
+const PORT = process.env.PORT || 3000;
+
+app.listen(PORT, () =>
+  console.log(`Server running on port ${PORT}`)
 );
-
-const url = encodeURIComponent(window.location.href);
-
-document.getElementById("whatsapp").href =
-  `https://wa.me/?text=${text}%20${url}`;
-
-document.getElementById("twitter").href =
-  `https://twitter.com/intent/tweet?text=${text}&url=${url}`;
